@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
     private var monitoring = false
     private val handler = Handler(Looper.getMainLooper())
     private val sampleRate = 44100
+    @Volatile private var audioThread: Thread? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -173,7 +174,7 @@ class MainActivity : ComponentActivity() {
             recorder?.startRecording()
             monitoring = true
             micButton.text = "STOP MIC MONITOR"
-            readAudio()
+            audioThread = Thread({ readAudioLoop() }, "WonderStreamCheck-Audio").apply { start() }
         } catch (_: SecurityException) {
             meter.text = "Microphone permission required"
         } catch (_: Exception) {
@@ -182,31 +183,37 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun readAudio() {
-        if (!monitoring) return
-        val source = recorder ?: return
+    private fun readAudioLoop() {
         val data = ShortArray(1024)
-        val count = try { source.read(data, 0, data.size) } catch (_: Exception) { -1 }
-        if (count > 0) {
-            var sum = 0.0
-            for (i in 0 until count) {
-                val v = data[i].toDouble()
-                sum += v * v
-            }
-            val rms = sqrt(sum / count)
-            val db = if (rms > 0) 20.0 * log10(rms / 32767.0) else -90.0
-            val level = (((db + 60.0) / 60.0) * 100).toInt().coerceIn(0, 100)
-            runOnUiThread {
-                meter.text = "%.1f dBFS".format(db)
-                meterBar.progress = level
+        while (monitoring) {
+            val source = recorder ?: break
+            val count = try { source.read(data, 0, data.size) } catch (_: Exception) { -1 }
+            if (count > 0) {
+                var sum = 0.0
+                for (i in 0 until count) {
+                    val value = data[i].toDouble()
+                    sum += value * value
+                }
+                val rms = sqrt(sum / count)
+                val db = if (rms > 0) 20.0 * log10(rms / 32767.0) else -90.0
+                val level = (((db + 60.0) / 60.0) * 100).toInt().coerceIn(0, 100)
+                handler.post {
+                    if (monitoring) {
+                        meter.text = "%.1f dBFS".format(db)
+                        meterBar.progress = level
+                    }
+                }
+            } else if (count < 0) {
+                handler.post { if (monitoring) meter.text = "Microphone read error" }
+                break
             }
         }
-        handler.post { readAudio() }
     }
 
     private fun stopMic() {
         monitoring = false
         handler.removeCallbacksAndMessages(null)
+        audioThread = null
         try { recorder?.stop() } catch (_: Exception) { }
         recorder?.release()
         recorder = null
