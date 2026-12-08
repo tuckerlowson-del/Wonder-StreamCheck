@@ -1,6 +1,7 @@
 package com.wonderstudios.streamcheck
 
 import android.Manifest
+import android.app.Activity
 import android.content.pm.PackageManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -14,13 +15,11 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.graphics.Typeface
-import androidx.activity.ComponentActivity
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import kotlin.math.log10
 import kotlin.math.sqrt
 
-class MainActivity : ComponentActivity() {
+class MainActivity : Activity() {
     private val bg = Color.rgb(10, 15, 26)
     private val panel = Color.rgb(20, 29, 45)
     private val accent = Color.rgb(62, 220, 177)
@@ -143,7 +142,7 @@ class MainActivity : ComponentActivity() {
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 41)
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 41)
             return
         }
         startMic()
